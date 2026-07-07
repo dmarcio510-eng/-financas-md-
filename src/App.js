@@ -88,7 +88,18 @@ export default function App() {
   const [showAddSub,       setShowAddSub]        = useState(false);
   const [showAddBill,      setShowAddBill]       = useState(false);
   const [showAddGoal,      setShowAddGoal]       = useState(false);
+const [isUnlocked, setIsUnlocked] = useState(false);
+  const [pass, setPass] = useState("");
 
+  if (!isUnlocked) {
+    return (
+      <div style={{ fontFamily: "'Inter', sans-serif", background: C.bg, height: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: C.text, padding: 20 }}>
+        <h2 style={{ marginBottom: 20 }}>Senha de Acesso</h2>
+        <input type="password" placeholder="Digite a senha" value={pass} onChange={e => setPass(e.target.value)} style={{ padding: 12, borderRadius: 10, border: 1px solid ${C.border}, background: C.surface, color: C.text, marginBottom: 15, width: "100%", maxWidth: 200 }} />
+        <button onClick={() => pass === "1234" && setIsUnlocked(true)} style={{ padding: "12px 24px", background: C.orange, border: "none", borderRadius: 10, cursor: "pointer", fontWeight: 700 }}>Entrar</button>
+      </div>
+    );
+  }
   const [newTx,   setNewTx]   = useState({ type: "saida", desc: "", value: "", category: "alimentacao", date: today() });
   const [newSub,  setNewSub]  = useState({ name: "", value: "", day: "", icon: "📦" });
   const [newBill, setNewBill] = useState({ name: "", value: "", date: "", icon: "📦" });
@@ -102,7 +113,7 @@ export default function App() {
   const monthTx = useMemo(() =>
     transactions.filter(t => t.date.startsWith(monthKey)), [transactions, monthKey]);
 
-  const totalEntradas = useMemo(() =>
+  const totalEntradas = useMemo(() => 
     monthTx.filter(t => t.type === "entrada").reduce((s, t) => s + t.value, 0), [monthTx]);
   const totalSaidas = useMemo(() =>
     monthTx.filter(t => t.type === "saida").reduce((s, t) => s + t.value, 0), [monthTx]);
@@ -228,7 +239,7 @@ Data hoje: ${today()}.`
   ];
 
   return (
-    <div style={{ fontFamily: "'Inter', system-ui, sans-serif", background: C.bg, minHeight: "100vh", color: C.text, paddingBottom: 20 }}>
+    <div style={{ fontFamily: "'Inter', system-ui, sans-serif", background: C.bg, minHeight: "100vh", color: C.text, paddingBottom: 20, paddingTop: "max(20px, env(safe-area-inset-top))" }}>
 
       {/* ── Header ── */}
       <div style={{ background: C.surface, borderBottom: `1px solid ${C.border}`, padding: "14px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 50 }}>
