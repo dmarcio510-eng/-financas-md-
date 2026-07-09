@@ -64,7 +64,7 @@ const inp = {
   marginBottom: 10, boxSizing: "border-box", outline: "none",
 };
 
-// ─── Tela de PIN ────────────────────────────────────────────────
+//  Tela de PIN 
 function PinScreen({ savedPin, onSuccess }) {
   const [digits, setDigits]     = useState([]);
   const [isCreate, setIsCreate] = useState(!savedPin);
@@ -157,7 +157,7 @@ function PinScreen({ savedPin, onSuccess }) {
 }
 
 export default function App() {
-  // ── PIN ──
+  //  PIN 
   const [savedPin]    = useState(() => { try { return localStorage.getItem("fmd_pin") || ""; } catch { return ""; } });
   const [unlocked, setUnlocked] = useState(false);
 
@@ -189,7 +189,7 @@ export default function App() {
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef(null);
 
-  // ── Voice ──
+  //  Voice 
   function startVoice() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { alert("Seu navegador não suporta voz. Use o Safari."); return; }
@@ -337,7 +337,7 @@ Data hoje: ${today()}.`
     { id: "goals",         label: "Metas",     icon: "◎" },
   ];
 
-  // ── PIN guard ──
+  //  PIN guard 
   if (!unlocked) {
     return <PinScreen savedPin={savedPin} onSuccess={() => setUnlocked(true)} />;
   }
@@ -345,7 +345,7 @@ Data hoje: ${today()}.`
   return (
     <div style={{ fontFamily: "'Inter', system-ui, sans-serif", background: C.bg, minHeight: "100vh", color: C.text, paddingBottom: 20 }}>
 
-      {/* ── Header com safe area ── */}
+      {/*  Header com safe area  */}
       <div style={{ background: C.surface, borderBottom: 1px solid ${C.border}, paddingTop: "max(20px, env(safe-area-inset-top))", paddingBottom: 14, paddingLeft: 18, paddingRight: 18, display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 50 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{ width: 34, height: 34, borderRadius: 10, background: C.orange, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 13, color: "#000" }}>MD</div>
@@ -370,7 +370,7 @@ Data hoje: ${today()}.`
         </div>
       </div>
 
-      {/* ── Nav ── */}
+      {/*  Nav  */}
       <div style={{ display: "flex", background: C.surface, borderBottom: 1px solid ${C.border}, position: "sticky", top: 63, zIndex: 49 }}>
         {tabs.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)}
