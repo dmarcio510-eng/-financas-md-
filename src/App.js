@@ -1,4 +1,37 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
+
+var SUPABASE_URL = "https://xicmuycnthykxrjnxfxl.supabase.co";
+var SUPABASE_KEY = "sb_publishable_FFUghlxH6gBRv3JKhbn44w_fMmI6Or-";
+
+async function sbGet(table) {
+  try {
+    var res = await fetch(SUPABASE_URL + "/rest/v1/" + table + "?select=*&order=id.asc", {
+      headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY }
+    });
+    return await res.json();
+  } catch(e) { return []; }
+}
+
+async function sbInsert(table, data) {
+  try {
+    var res = await fetch(SUPABASE_URL + "/rest/v1/" + table, {
+      method: "POST",
+      headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY, "Content-Type": "application/json", "Prefer": "return=representation" },
+      body: JSON.stringify(data)
+    });
+    var result = await res.json();
+    return Array.isArray(result) ? result[0] : result;
+  } catch(e) { return null; }
+}
+
+async function sbDelete(table, id) {
+  try {
+    await fetch(SUPABASE_URL + "/rest/v1/" + table + "?id=eq." + id, {
+      method: "DELETE",
+      headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY }
+    });
+  } catch(e) {}
+}
 
 var C = {
   bg:      "#0A0A0A",
@@ -23,30 +56,16 @@ var CATEGORIES = {
 };
 
 var DEFAULT_PAYMENTS = [
-  { id: 1, name: "Dinheiro",       icon: "💵" },
-  { id: 2, name: "Pix",            icon: "📱" },
-  { id: 3, name: "Cartao Nubank",  icon: "💳" },
-  { id: 4, name: "Cartao Nubank PJ", icon: "💳" },
-  { id: 5, name: "Debito",         icon: "🏦" },
+  { name: "Dinheiro", icon: "💵" },
+  { name: "Pix", icon: "📱" },
+  { name: "Cartao Nubank", icon: "💳" },
+  { name: "Cartao Nubank PJ", icon: "💳" },
+  { name: "Debito", icon: "🏦" },
 ];
 
 var DEFAULT_SUBS = [
-  { id: 1, name: "Netflix",  value: 39.9,  day: 15, icon: "🎬" },
-  { id: 2, name: "Spotify",  value: 21.9,  day: 10, icon: "🎵" },
-  { id: 3, name: "Academia", value: 90.0,  day: 5,  icon: "💪" },
-  { id: 4, name: "Internet", value: 109.9, day: 20, icon: "📡" },
-];
-
-var DEFAULT_BILLS = [
-  { id: 1, name: "IPVA",            value: 1200, date: "2026-07-15", icon: "🚗" },
-  { id: 2, name: "IPTU",            value: 850,  date: "2026-08-10", icon: "🏠" },
-  { id: 3, name: "Seguro do carro", value: 320,  date: "2026-07-28", icon: "🛡️" },
-];
-
-var DEFAULT_GOALS = [
-  { id: 1, category: "alimentacao", limit: 500 },
-  { id: 2, category: "transporte",  limit: 300 },
-  { id: 3, category: "lazer",       limit: 200 },
+  { name: "Netflix", value: 39.9, day: 15, icon: "🎬" },
+  { name: "Spotify", value: 21.9, day: 10, icon: "🎵" },
 ];
 
 function fmt(v) {
@@ -92,7 +111,7 @@ function PinScreen(props) {
           if (!confirm) { setTempPin(code); setConfirm(true); setDigits([]); }
           else {
             if (code === tempPin) { try { localStorage.setItem("fmd_pin", code); } catch(e) {} onSuccess(); }
-            else { setError("PINs diferentes. Tente novamente."); setTempPin(""); setConfirm(false); setDigits([]); doShake(); }
+            else { setError("PINs diferentes."); setTempPin(""); setConfirm(false); setDigits([]); doShake(); }
           }
         } else {
           if (code === savedPin) { onSuccess(); }
@@ -103,7 +122,6 @@ function PinScreen(props) {
   }
 
   function del() { setDigits(function(d) { return d.slice(0, -1); }); setError(""); }
-
   var title = isCreate ? (confirm ? "Confirme seu PIN" : "Crie seu PIN") : "Digite seu PIN";
   var keys = [1,2,3,4,5,6,7,8,9,"",0,"X"];
 
@@ -111,7 +129,7 @@ function PinScreen(props) {
     <div style={{ minHeight: "100vh", background: "#0A0A0A", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px" }}>
       <div style={{ width: 56, height: 56, borderRadius: 16, background: "#F97316", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 20, color: "#000", marginBottom: 24 }}>MD</div>
       <div style={{ fontSize: 22, fontWeight: 700, color: "#F5F5F5", marginBottom: 6 }}>{title}</div>
-      <div style={{ fontSize: 13, color: "#6B6B6B", marginBottom: 36, textAlign: "center" }}>Financas MD</div>
+      <div style={{ fontSize: 13, color: "#6B6B6B", marginBottom: 36 }}>Financas MD</div>
       <div style={{ display: "flex", gap: 16, marginBottom: 12, transform: shake ? "translateX(-8px)" : "none", transition: "transform 0.1s" }}>
         {[0,1,2,3].map(function(i) {
           return <div key={i} style={{ width: 18, height: 18, borderRadius: "50%", background: digits.length > i ? "#F97316" : "#2A2A2A", border: "2px solid " + (digits.length > i ? "#F97316" : "#6B6B6B") }} />;
@@ -132,9 +150,9 @@ function PinScreen(props) {
   );
 }
 
-// Botao flutuante de voz na tela principal
 function VoiceButton(props) {
   var onResult = props.onResult;
+  var payments = props.payments;
   var p1 = useState(false); var listening = p1[0]; var setListening = p1[1];
   var p2 = useState(""); var transcript = p2[0]; var setTranscript = p2[1];
   var p3 = useState(false); var processing = p3[0]; var setProcessing = p3[1];
@@ -158,24 +176,21 @@ function VoiceButton(props) {
     recRef.current = r;
     r.start();
     setListening(true);
-    setTranscript("");
-    setFeedback("");
+    setTranscript(""); setFeedback("");
   }
 
   function stop() { if (recRef.current) recRef.current.stop(); setListening(false); }
 
   async function processVoice(text) {
-    setProcessing(true);
-    setFeedback("Processando...");
+    setProcessing(true); setFeedback("Processando...");
     try {
-      var paymentNames = props.payments.map(function(p) { return p.name; }).join(", ");
+      var paymentNames = payments.map(function(p) { return p.name; }).join(", ");
       var res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: "claude-sonnet-4-6",
-          max_tokens: 1000,
-          messages: [{ role: "user", content: "Voce e um assistente financeiro inteligente. O usuario falou: \"" + text + "\".\n\nFormas de pagamento cadastradas: " + paymentNames + "\n\nAnalise a fala e responda SOMENTE em JSON valido sem markdown:\n\nSe for registro de gasto ou receita:\n{\"action\":\"transaction\",\"type\":\"saida\",\"desc\":\"descricao curta\",\"value\":0.0,\"category\":\"alimentacao|transporte|moradia|saude|lazer|educacao|outros\",\"payment\":\"nome exato da forma de pagamento ou nova forma detectada\",\"isNewPayment\":false,\"newPaymentIcon\":\"emoji\",\"date\":\"YYYY-MM-DD\",\"reply\":\"mensagem confirmando\"}\n\nSe for receita use type entrada.\n\nSe o usuario mencionar uma forma de pagamento que nao existe na lista, coloque isNewPayment como true e sugira um emoji adequado em newPaymentIcon.\n\nSe nao for transacao financeira:\n{\"action\":\"none\",\"reply\":\"mensagem orientando\"}\n\nData hoje: " + getToday() + "." }]
+          model: "claude-sonnet-4-6", max_tokens: 1000,
+          messages: [{ role: "user", content: "Assistente financeiro. Usuario falou: \"" + text + "\". Formas de pagamento: " + paymentNames + ". Responda SOMENTE JSON: {\"action\":\"transaction\",\"type\":\"saida\",\"descricao\":\"desc\",\"value\":0.0,\"category\":\"alimentacao|transporte|moradia|saude|lazer|educacao|outros\",\"payment\":\"forma\",\"isNewPayment\":false,\"newPaymentIcon\":\"emoji\",\"date\":\"YYYY-MM-DD\",\"reply\":\"msg\"}. Se receita: type entrada. Se nao financeiro: {\"action\":\"none\",\"reply\":\"msg\"}. Data: " + getToday() }]
         })
       });
       var data = await res.json();
@@ -184,9 +199,7 @@ function VoiceButton(props) {
       try { parsed = JSON.parse(raw.replace(/```json|```/g, "").trim()); } catch(e) {}
       onResult(parsed);
       setFeedback(parsed.reply || "Registrado!");
-    } catch(e) {
-      setFeedback("Erro ao processar. Tente novamente.");
-    }
+    } catch(e) { setFeedback("Erro. Tente novamente."); }
     setProcessing(false);
     setTimeout(function() { setFeedback(""); setTranscript(""); }, 3000);
   }
@@ -199,12 +212,10 @@ function VoiceButton(props) {
           {feedback && <div style={{ color: processing ? "#FBBF24" : "#22C55E" }}>{feedback}</div>}
         </div>
       )}
-      <button
-        onClick={listening ? stop : start}
+      <button onClick={listening ? stop : start}
         style={{ width: 60, height: 60, borderRadius: "50%", border: "none", cursor: "pointer", fontSize: 24, display: "flex", alignItems: "center", justifyContent: "center",
           background: listening ? "#EF4444" : "#F97316",
-          boxShadow: listening ? "0 0 0 8px rgba(239,68,68,0.3)" : "0 4px 20px rgba(249,115,22,0.4)",
-          transition: "all .2s" }}>
+          boxShadow: listening ? "0 0 0 8px rgba(239,68,68,0.3)" : "0 4px 20px rgba(249,115,22,0.4)" }}>
         {processing ? "⏳" : listening ? "⏹" : "🎙️"}
       </button>
     </div>
@@ -216,12 +227,13 @@ export default function App() {
   try { pinVal = localStorage.getItem("fmd_pin") || ""; } catch(e) {}
   var pu = useState(false); var unlocked = pu[0]; var setUnlocked = pu[1];
   var pt = useState("dashboard"); var tab = pt[0]; var setTab = pt[1];
+  var pLoading = useState(true); var loading = pLoading[0]; var setLoading = pLoading[1];
 
-  var txLS  = useLS("fmd_tx",       []); var transactions  = txLS[0];  var setTransactions  = txLS[1];
-  var subLS = useLS("fmd_subs",     DEFAULT_SUBS); var subscriptions = subLS[0]; var setSubscriptions = subLS[1];
-  var blLS  = useLS("fmd_bills",    DEFAULT_BILLS); var bills = blLS[0]; var setBills = blLS[1];
-  var glLS  = useLS("fmd_goals",    DEFAULT_GOALS); var goals = glLS[0]; var setGoals = glLS[1];
-  var pyLS  = useLS("fmd_payments", DEFAULT_PAYMENTS); var payments = pyLS[0]; var setPayments = pyLS[1];
+  var pTx   = useState([]); var transactions   = pTx[0];   var setTransactions   = pTx[1];
+  var pSubs = useState([]); var subscriptions  = pSubs[0]; var setSubscriptions  = pSubs[1];
+  var pBills= useState([]); var bills          = pBills[0];var setBills          = pBills[1];
+  var pGoals= useState([]); var goals          = pGoals[0];var setGoals          = pGoals[1];
+  var pPays = useState([]); var payments       = pPays[0]; var setPayments       = pPays[1];
 
   var now = new Date();
   var pY = useState(now.getFullYear()); var selYear = pY[0]; var setSelYear = pY[1];
@@ -235,13 +247,13 @@ export default function App() {
   var pAddGoal = useState(false); var showAddGoal = pAddGoal[0]; var setShowAddGoal = pAddGoal[1];
   var pConfirm = useState(null);  var voiceConfirm= pConfirm[0]; var setVoiceConfirm= pConfirm[1];
 
-  var pNewTx   = useState({ type: "saida", desc: "", value: "", category: "alimentacao", payment: "", date: getToday() });
+  var pNewTx   = useState({ type: "saida", descricao: "", value: "", category: "alimentacao", payment: "", date: getToday() });
   var newTx = pNewTx[0]; var setNewTx = pNewTx[1];
   var pNewSub  = useState({ name: "", value: "", day: "", icon: "📦" });
   var newSub = pNewSub[0]; var setNewSub = pNewSub[1];
   var pNewBill = useState({ name: "", value: "", date: "", icon: "📦" });
   var newBill = pNewBill[0]; var setNewBill = pNewBill[1];
-  var pNewGoal = useState({ category: "alimentacao", limit: "" });
+  var pNewGoal = useState({ category: "alimentacao", limit_value: "" });
   var newGoal = pNewGoal[0]; var setNewGoal = pNewGoal[1];
 
   var pWaMsgs  = useState([{ from: "bot", text: "Ola! Use o microfone laranja ou escreva aqui.\n\nEx: Gastei R$ 100 no mercado no cartao Nubank" }]);
@@ -251,22 +263,51 @@ export default function App() {
   var pListen  = useState(false); var isListening = pListen[0]; var setIsListening = pListen[1];
   var recRef   = useRef(null);
 
+  // Carrega dados do Supabase
+  useEffect(function() {
+    if (!unlocked) return;
+    setLoading(true);
+    Promise.all([
+      sbGet("transactions"),
+      sbGet("subscriptions"),
+      sbGet("bills"),
+      sbGet("goals"),
+      sbGet("payments"),
+    ]).then(function(results) {
+      var txs  = results[0]; var subs = results[1]; var bls = results[2];
+      var gls  = results[3]; var pays = results[4];
+      setTransactions(Array.isArray(txs) ? txs : []);
+      setSubscriptions(Array.isArray(subs) && subs.length > 0 ? subs : DEFAULT_SUBS);
+      setBills(Array.isArray(bls) ? bls : []);
+      setGoals(Array.isArray(gls) ? gls : []);
+      if (Array.isArray(pays) && pays.length > 0) {
+        setPayments(pays);
+      } else {
+        // Insere formas de pagamento padrao
+        Promise.all(DEFAULT_PAYMENTS.map(function(p) { return sbInsert("payments", p); })).then(function(inserted) {
+          setPayments(inserted.filter(Boolean));
+        });
+      }
+      setLoading(false);
+    });
+  }, [unlocked]);
+
   var monthTx = useMemo(function() {
-    return transactions.filter(function(t) { return t.date.startsWith(monthKey); });
+    return transactions.filter(function(t) { return t.date && t.date.startsWith(monthKey); });
   }, [transactions, monthKey]);
 
   var totalEntradas = useMemo(function() {
-    return monthTx.filter(function(t) { return t.type === "entrada"; }).reduce(function(s,t) { return s + t.value; }, 0);
+    return monthTx.filter(function(t) { return t.type === "entrada"; }).reduce(function(s,t) { return s + Number(t.value); }, 0);
   }, [monthTx]);
   var totalSaidas = useMemo(function() {
-    return monthTx.filter(function(t) { return t.type === "saida"; }).reduce(function(s,t) { return s + t.value; }, 0);
+    return monthTx.filter(function(t) { return t.type === "saida"; }).reduce(function(s,t) { return s + Number(t.value); }, 0);
   }, [monthTx]);
   var saldo = totalEntradas - totalSaidas;
 
   var spendByCategory = useMemo(function() {
     var map = {};
     monthTx.filter(function(t) { return t.type === "saida"; }).forEach(function(t) {
-      map[t.category] = (map[t.category] || 0) + t.value;
+      map[t.category] = (map[t.category] || 0) + Number(t.value);
     });
     return map;
   }, [monthTx]);
@@ -275,7 +316,7 @@ export default function App() {
     var days = {};
     monthTx.filter(function(t) { return t.type === "saida"; }).forEach(function(t) {
       var d = parseInt(t.date.split("-")[2]);
-      days[d] = (days[d] || 0) + t.value;
+      days[d] = (days[d] || 0) + Number(t.value);
     });
     return days;
   }, [monthTx]);
@@ -294,78 +335,85 @@ export default function App() {
     else setSelMonth(function(m) { return m+1; });
   }
 
-  function addTx() {
-    if (!newTx.desc || !newTx.value) return;
-    setTransactions(function(prev) { return prev.concat([Object.assign({}, newTx, { id: Date.now(), value: parseFloat(newTx.value) })]); });
-    setNewTx({ type: "saida", desc: "", value: "", category: "alimentacao", payment: "", date: getToday() });
+  async function addTx() {
+    if (!newTx.descricao || !newTx.value) return;
+    var data = { type: newTx.type, descricao: newTx.descricao, value: parseFloat(newTx.value), category: newTx.category, payment: newTx.payment, date: newTx.date };
+    var inserted = await sbInsert("transactions", data);
+    if (inserted) setTransactions(function(prev) { return prev.concat([inserted]); });
+    setNewTx({ type: "saida", descricao: "", value: "", category: "alimentacao", payment: "", date: getToday() });
     setShowAddTx(false);
   }
-  function delTx(id) { setTransactions(function(prev) { return prev.filter(function(t) { return t.id !== id; }); }); }
 
-  function addSub() {
+  async function delTx(id) {
+    await sbDelete("transactions", id);
+    setTransactions(function(prev) { return prev.filter(function(t) { return t.id !== id; }); });
+  }
+
+  async function addSub() {
     if (!newSub.name || !newSub.value || !newSub.day) return;
-    setSubscriptions(function(prev) { return prev.concat([Object.assign({}, newSub, { id: Date.now(), value: parseFloat(newSub.value), day: parseInt(newSub.day) })]); });
+    var data = { name: newSub.name, value: parseFloat(newSub.value), day: parseInt(newSub.day), icon: newSub.icon };
+    var inserted = await sbInsert("subscriptions", data);
+    if (inserted) setSubscriptions(function(prev) { return prev.concat([inserted]); });
     setNewSub({ name: "", value: "", day: "", icon: "📦" });
     setShowAddSub(false);
   }
-  function delSub(id) { setSubscriptions(function(prev) { return prev.filter(function(s) { return s.id !== id; }); }); }
+  async function delSub(id) {
+    await sbDelete("subscriptions", id);
+    setSubscriptions(function(prev) { return prev.filter(function(s) { return s.id !== id; }); });
+  }
 
-  function addBillFn() {
+  async function addBillFn() {
     if (!newBill.name || !newBill.value || !newBill.date) return;
-    setBills(function(prev) { return prev.concat([Object.assign({}, newBill, { id: Date.now(), value: parseFloat(newBill.value) })]); });
+    var data = { name: newBill.name, value: parseFloat(newBill.value), date: newBill.date, icon: newBill.icon };
+    var inserted = await sbInsert("bills", data);
+    if (inserted) setBills(function(prev) { return prev.concat([inserted]); });
     setNewBill({ name: "", value: "", date: "", icon: "📦" });
     setShowAddBill(false);
   }
-  function delBillFn(id) { setBills(function(prev) { return prev.filter(function(b) { return b.id !== id; }); }); }
+  async function delBillFn(id) {
+    await sbDelete("bills", id);
+    setBills(function(prev) { return prev.filter(function(b) { return b.id !== id; }); });
+  }
 
-  function addGoalFn() {
-    if (!newGoal.limit) return;
-    setGoals(function(prev) {
-      var idx = prev.findIndex(function(g) { return g.category === newGoal.category; });
-      if (idx >= 0) { var u = prev.slice(); u[idx] = Object.assign({}, u[idx], { limit: parseFloat(newGoal.limit) }); return u; }
-      return prev.concat([Object.assign({}, newGoal, { id: Date.now(), limit: parseFloat(newGoal.limit) })]);
-    });
-    setNewGoal({ category: "alimentacao", limit: "" });
+  async function addGoalFn() {
+    if (!newGoal.limit_value) return;
+    var data = { category: newGoal.category, limit_value: parseFloat(newGoal.limit_value) };
+    var inserted = await sbInsert("goals", data);
+    if (inserted) setGoals(function(prev) { return prev.concat([inserted]); });
+    setNewGoal({ category: "alimentacao", limit_value: "" });
     setShowAddGoal(false);
   }
-  function delGoalFn(id) { setGoals(function(prev) { return prev.filter(function(g) { return g.id !== id; }); }); }
+  async function delGoalFn(id) {
+    await sbDelete("goals", id);
+    setGoals(function(prev) { return prev.filter(function(g) { return g.id !== id; }); });
+  }
 
-  // Processa resultado do assistente de voz
-  function handleVoiceResult(parsed) {
+  async function commitTransaction(parsed) {
+    var data = { type: parsed.type || "saida", descricao: parsed.descricao || parsed.desc || "", value: parsed.value || 0, category: parsed.category || "outros", payment: parsed.payment || "", date: parsed.date || getToday() };
+    var inserted = await sbInsert("transactions", data);
+    if (inserted) setTransactions(function(prev) { return prev.concat([inserted]); });
+  }
+
+  async function handleVoiceResult(parsed) {
     if (!parsed || parsed.action === "none") return;
     if (parsed.action === "transaction") {
-      // Se nova forma de pagamento, pede confirmacao
       if (parsed.isNewPayment && parsed.payment) {
         setVoiceConfirm(parsed);
       } else {
-        commitTransaction(parsed);
+        await commitTransaction(parsed);
       }
     }
   }
 
-  function commitTransaction(parsed) {
-    setTransactions(function(prev) {
-      return prev.concat([{
-        id: Date.now(),
-        type: parsed.type || "saida",
-        desc: parsed.desc || "",
-        value: parsed.value || 0,
-        category: parsed.category || "outros",
-        payment: parsed.payment || "",
-        date: parsed.date || getToday(),
-      }]);
-    });
-  }
-
-  function confirmNewPayment() {
+  async function confirmNewPayment() {
     if (!voiceConfirm) return;
-    var newPay = { id: Date.now(), name: voiceConfirm.payment, icon: voiceConfirm.newPaymentIcon || "💳" };
-    setPayments(function(prev) { return prev.concat([newPay]); });
-    commitTransaction(voiceConfirm);
+    var newPay = { name: voiceConfirm.payment, icon: voiceConfirm.newPaymentIcon || "💳" };
+    var inserted = await sbInsert("payments", newPay);
+    if (inserted) setPayments(function(prev) { return prev.concat([inserted]); });
+    await commitTransaction(voiceConfirm);
     setVoiceConfirm(null);
   }
 
-  // Assistente textual — envia automatico ao parar de falar
   function startAssistantVoice() {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { alert("Use o Safari."); return; }
@@ -376,48 +424,18 @@ export default function App() {
       var text = e.results[0][0].transcript;
       setWaInput(text);
       setIsListening(false);
-      // Envia automaticamente apos capturar
-      setTimeout(function() {
-        setWaMsgs(function(prev) { return prev.concat([{ from: "user", text: text }]); });
-        setWaInput("");
-        setWaLoading(true);
-        var paymentNames = payments.map(function(p) { return p.name; }).join(", ");
-        fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: "claude-sonnet-4-6",
-            max_tokens: 1000,
-            messages: [{ role: "user", content: "Voce e um assistente financeiro. O usuario disse: \"" + text + "\".\nFormas de pagamento: " + paymentNames + "\nResponda SOMENTE em JSON: {\"action\":\"transaction\",\"type\":\"saida\",\"desc\":\"desc\",\"value\":0.0,\"category\":\"alimentacao|transporte|moradia|saude|lazer|educacao|outros\",\"payment\":\"forma de pagamento\",\"isNewPayment\":false,\"newPaymentIcon\":\"emoji\",\"date\":\"YYYY-MM-DD\",\"reply\":\"mensagem\"}. Se receita: type entrada. Se nao financeiro: {\"action\":\"none\",\"reply\":\"orientacao\"}. Data: " + getToday() }]
-          })
-        }).then(function(res) { return res.json(); }).then(function(data) {
-          var raw = (data.content && data.content[0]) ? data.content[0].text : "{}";
-          var parsed = {};
-          try { parsed = JSON.parse(raw.replace(/```json|```/g, "").trim()); } catch(e2) {}
-          setWaMsgs(function(prev) { return prev.concat([{ from: "bot", text: parsed.reply || "Nao entendi." }]); });
-          if (parsed.action === "transaction") {
-            if (parsed.isNewPayment && parsed.payment) { setVoiceConfirm(parsed); }
-            else { commitTransaction(parsed); }
-          }
-          setWaLoading(false);
-        }).catch(function() {
-          setWaMsgs(function(prev) { return prev.concat([{ from: "bot", text: "Erro. Tente novamente." }]); });
-          setWaLoading(false);
-        });
-      }, 300);
+      setTimeout(function() { sendMsgWithText(text); }, 300);
     };
     r.onerror = function() { setIsListening(false); };
-    r.onend   = function() { setIsListening(false); };
+    r.onend = function() { setIsListening(false); };
     recRef.current = r;
     r.start();
     setIsListening(true);
   }
 
-  async function sendMsg() {
-    if (!waInput.trim() || waLoading) return;
-    var msg = waInput.trim();
+  async function sendMsgWithText(text) {
+    setWaMsgs(function(prev) { return prev.concat([{ from: "user", text: text }]); });
     setWaInput("");
-    setWaMsgs(function(prev) { return prev.concat([{ from: "user", text: msg }]); });
     setWaLoading(true);
     try {
       var paymentNames = payments.map(function(p) { return p.name; }).join(", ");
@@ -425,9 +443,8 @@ export default function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: "claude-sonnet-4-6",
-          max_tokens: 1000,
-          messages: [{ role: "user", content: "Voce e um assistente financeiro. O usuario disse: \"" + msg + "\".\nFormas de pagamento: " + paymentNames + "\nResponda SOMENTE em JSON: {\"action\":\"transaction\",\"type\":\"saida\",\"desc\":\"desc\",\"value\":0.0,\"category\":\"alimentacao|transporte|moradia|saude|lazer|educacao|outros\",\"payment\":\"forma de pagamento\",\"isNewPayment\":false,\"newPaymentIcon\":\"emoji\",\"date\":\"YYYY-MM-DD\",\"reply\":\"mensagem\"}. Se receita: type entrada. Se nao financeiro: {\"action\":\"none\",\"reply\":\"orientacao\"}. Data: " + getToday() }]
+          model: "claude-sonnet-4-6", max_tokens: 1000,
+          messages: [{ role: "user", content: "Assistente financeiro. Usuario disse: \"" + text + "\". Formas de pagamento: " + paymentNames + ". Responda SOMENTE JSON: {\"action\":\"transaction\",\"type\":\"saida\",\"descricao\":\"desc\",\"value\":0.0,\"category\":\"alimentacao|transporte|moradia|saude|lazer|educacao|outros\",\"payment\":\"forma\",\"isNewPayment\":false,\"newPaymentIcon\":\"emoji\",\"date\":\"YYYY-MM-DD\",\"reply\":\"msg\"}. Se receita: type entrada. Se nao financeiro: {\"action\":\"none\",\"reply\":\"msg\"}. Data: " + getToday() }]
         })
       });
       var data = await res.json();
@@ -437,7 +454,7 @@ export default function App() {
       setWaMsgs(function(prev) { return prev.concat([{ from: "bot", text: parsed.reply || "Nao entendi." }]); });
       if (parsed.action === "transaction") {
         if (parsed.isNewPayment && parsed.payment) { setVoiceConfirm(parsed); }
-        else { commitTransaction(parsed); }
+        else { await commitTransaction(parsed); }
       }
     } catch(e) {
       setWaMsgs(function(prev) { return prev.concat([{ from: "bot", text: "Erro. Tente novamente." }]); });
@@ -445,63 +462,11 @@ export default function App() {
     setWaLoading(false);
   }
 
-  // Backup e restauracao
-  function exportData() {
-    var data = {
-      version: 1,
-      date: getToday(),
-      transactions: transactions,
-      subscriptions: subscriptions,
-      bills: bills,
-      goals: goals,
-      payments: payments,
-    };
-    var json = JSON.stringify(data, null, 2);
-    var blob = new Blob([json], { type: "application/json" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = "financas-md-backup-" + getToday() + ".json";
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function importData(e) {
-    var file = e.target.files[0];
-    if (!file) return;
-    var reader = new FileReader();
-    reader.onload = function(ev) {
-      try {
-        var data = JSON.parse(ev.target.result);
-        if (data.transactions) setTransactions(data.transactions);
-        if (data.subscriptions) setSubscriptions(data.subscriptions);
-        if (data.bills) setBills(data.bills);
-        if (data.goals) setGoals(data.goals);
-        if (data.payments) setPayments(data.payments);
-        alert("Dados restaurados com sucesso!");
-      } catch(err) {
-        alert("Arquivo invalido. Verifique o backup.");
-      }
-    };
-    reader.readAsText(file);
-  }
-
-  // Troca de PIN
-  var pChangPin = useState(false); var showChangePin = pChangPin[0]; var setShowChangePin = pChangPin[1];
-  var pOldPin = useState(""); var oldPin = pOldPin[0]; var setOldPin = pOldPin[1];
-  var pNewPin1 = useState(""); var newPin1 = pNewPin1[0]; var setNewPin1 = pNewPin1[1];
-  var pNewPin2 = useState(""); var newPin2 = pNewPin2[0]; var setNewPin2 = pNewPin2[1];
-  var pPinErr = useState(""); var pinErr = pPinErr[0]; var setPinErr = pPinErr[1];
-
-  function savePinChange() {
-    var curPin = "";
-    try { curPin = localStorage.getItem("fmd_pin") || ""; } catch(e) {}
-    if (oldPin !== curPin) { setPinErr("PIN atual incorreto."); return; }
-    if (newPin1.length !== 4) { setPinErr("Novo PIN deve ter 4 digitos."); return; }
-    if (newPin1 !== newPin2) { setPinErr("PINs nao conferem."); return; }
-    try { localStorage.setItem("fmd_pin", newPin1); } catch(e) {}
-    setShowChangePin(false); setOldPin(""); setNewPin1(""); setNewPin2(""); setPinErr("");
-    alert("PIN alterado com sucesso!");
+  async function sendMsg() {
+    if (!waInput.trim() || waLoading) return;
+    var msg = waInput.trim();
+    setWaInput("");
+    await sendMsgWithText(msg);
   }
 
   var tabs = [
@@ -512,7 +477,33 @@ export default function App() {
     { id: "settings",      label: "Config",    icon: "⚙️" },
   ];
 
+  // Troca PIN
+  var pChangPin = useState(false); var showChangePin = pChangPin[0]; var setShowChangePin = pChangPin[1];
+  var pOldPin = useState(""); var oldPin = pOldPin[0]; var setOldPin = pOldPin[1];
+  var pNewPin1 = useState(""); var newPin1 = pNewPin1[0]; var setNewPin1 = pNewPin1[1];
+  var pNewPin2 = useState(""); var newPin2 = pNewPin2[0]; var setNewPin2 = pNewPin2[1];
+  var pPinErr = useState(""); var pinErr = pPinErr[0]; var setPinErr = pPinErr[1];
+
+  function savePinChange() {
+    var curPin = ""; try { curPin = localStorage.getItem("fmd_pin") || ""; } catch(e) {}
+    if (oldPin !== curPin) { setPinErr("PIN atual incorreto."); return; }
+    if (newPin1.length !== 4) { setPinErr("Novo PIN deve ter 4 digitos."); return; }
+    if (newPin1 !== newPin2) { setPinErr("PINs nao conferem."); return; }
+    try { localStorage.setItem("fmd_pin", newPin1); } catch(e) {}
+    setShowChangePin(false); setOldPin(""); setNewPin1(""); setNewPin2(""); setPinErr("");
+    alert("PIN alterado!");
+  }
+
   if (!unlocked) return <PinScreen savedPin={pinVal} onSuccess={function() { setUnlocked(true); }} />;
+
+  if (loading) {
+    return (
+      <div style={{ minHeight: "100vh", background: C.bg, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16 }}>
+        <div style={{ width: 56, height: 56, borderRadius: 16, background: C.orange, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 20, color: "#000" }}>MD</div>
+        <div style={{ color: C.muted, fontSize: 14 }}>Carregando seus dados...</div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ fontFamily: "system-ui, sans-serif", background: C.bg, minHeight: "100vh", color: C.text, paddingBottom: 100 }}>
@@ -593,7 +584,6 @@ export default function App() {
                       <div style={{ background: C.bg, borderRadius: 4, height: 5, overflow: "hidden" }}>
                         <div style={{ width: pct + "%", height: "100%", background: cc.color, borderRadius: 4 }} />
                       </div>
-                      <div style={{ fontSize: 10, color: C.muted, marginTop: 3 }}>{pct.toFixed(1)}%</div>
                     </div>
                   );
                 })}
@@ -603,7 +593,7 @@ export default function App() {
             <div style={{ background: C.surface, borderRadius: 14, padding: 16, border: "1px solid " + C.border }}>
               <div style={{ fontSize: 11, fontWeight: 600, color: C.muted, marginBottom: 14, textTransform: "uppercase", letterSpacing: 1 }}>Ultimas transacoes</div>
               {monthTx.length === 0
-                ? <div style={{ textAlign: "center", color: C.muted, padding: 20, fontSize: 13 }}>Nenhuma transacao. Toque em + ou use o microfone 🎙️</div>
+                ? <div style={{ textAlign: "center", color: C.muted, padding: 20, fontSize: 13 }}>Nenhuma transacao. Use + ou o microfone 🎙️</div>
                 : monthTx.slice().reverse().slice(0,5).map(function(t) {
                   var pay = t.payment ? payments.find(function(p) { return p.name === t.payment; }) : null;
                   return (
@@ -613,16 +603,11 @@ export default function App() {
                           {CATEGORIES[t.category] ? CATEGORIES[t.category].icon : "📦"}
                         </div>
                         <div>
-                          <div style={{ fontSize: 13, fontWeight: 600 }}>{t.desc}</div>
-                          <div style={{ fontSize: 11, color: C.muted }}>
-                            {new Date(t.date + "T12:00:00").toLocaleDateString("pt-BR")}
-                            {pay ? " · " + pay.icon + " " + pay.name : ""}
-                          </div>
+                          <div style={{ fontSize: 13, fontWeight: 600 }}>{t.descricao}</div>
+                          <div style={{ fontSize: 11, color: C.muted }}>{new Date(t.date + "T12:00:00").toLocaleDateString("pt-BR")}{pay ? " · " + pay.icon + " " + pay.name : ""}</div>
                         </div>
                       </div>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: t.type === "entrada" ? C.green : C.red }}>
-                        {t.type === "entrada" ? "+" : "-"}{fmt(t.value)}
-                      </div>
+                      <div style={{ fontSize: 14, fontWeight: 700, color: t.type === "entrada" ? C.green : C.red }}>{t.type === "entrada" ? "+" : "-"}{fmt(t.value)}</div>
                     </div>
                   );
                 })}
@@ -647,11 +632,8 @@ export default function App() {
                         {CATEGORIES[t.category] ? CATEGORIES[t.category].icon : "📦"}
                       </div>
                       <div>
-                        <div style={{ fontSize: 13, fontWeight: 600 }}>{t.desc}</div>
-                        <div style={{ fontSize: 11, color: C.muted }}>
-                          {CATEGORIES[t.category] ? CATEGORIES[t.category].label : "Outros"} · {new Date(t.date + "T12:00:00").toLocaleDateString("pt-BR")}
-                          {pay ? " · " + pay.icon + " " + pay.name : ""}
-                        </div>
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>{t.descricao}</div>
+                        <div style={{ fontSize: 11, color: C.muted }}>{CATEGORIES[t.category] ? CATEGORIES[t.category].label : "Outros"} · {new Date(t.date + "T12:00:00").toLocaleDateString("pt-BR")}{pay ? " · " + pay.icon + " " + pay.name : ""}</div>
                       </div>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -670,7 +652,7 @@ export default function App() {
               <div style={{ fontSize: 16, fontWeight: 700 }}>Assinaturas</div>
               <button onClick={function() { setShowAddSub(true); }} style={{ background: C.orange, border: "none", borderRadius: 8, padding: "6px 12px", color: "#000", fontWeight: 700, cursor: "pointer", fontSize: 12 }}>+ Adicionar</button>
             </div>
-            <div style={{ fontSize: 12, color: C.muted, marginBottom: 16 }}>Total: <strong style={{ color: C.red }}>{fmt(subscriptions.reduce(function(s,i) { return s+i.value; }, 0))}</strong>/mes</div>
+            <div style={{ fontSize: 12, color: C.muted, marginBottom: 16 }}>Total: <strong style={{ color: C.red }}>{fmt(subscriptions.reduce(function(s,i) { return s + Number(i.value); }, 0))}</strong>/mes</div>
             {subscriptions.map(function(s) {
               return (
                 <div key={s.id} style={{ background: C.surface, borderRadius: 12, padding: 14, marginBottom: 8, display: "flex", alignItems: "center", justifyContent: "space-between", border: "1px solid " + C.border }}>
@@ -688,6 +670,7 @@ export default function App() {
                 </div>
               );
             })}
+
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 22, marginBottom: 4 }}>
               <div style={{ fontSize: 16, fontWeight: 700 }}>Contas avulsas</div>
               <button onClick={function() { setShowAddBill(true); }} style={{ background: C.orange, border: "none", borderRadius: 8, padding: "6px 12px", color: "#000", fontWeight: 700, cursor: "pointer", fontSize: 12 }}>+ Adicionar</button>
@@ -711,32 +694,19 @@ export default function App() {
                 </div>
               );
             })}
-
-            <div style={{ marginTop: 22, marginBottom: 4, fontSize: 16, fontWeight: 700 }}>Formas de pagamento</div>
-            <div style={{ fontSize: 12, color: C.muted, marginBottom: 12 }}>Cadastradas automaticamente pelo assistente de voz</div>
-            {payments.map(function(p) {
-              return (
-                <div key={p.id} style={{ background: C.surface, borderRadius: 12, padding: "12px 14px", marginBottom: 8, display: "flex", alignItems: "center", justifyContent: "space-between", border: "1px solid " + C.border }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <span style={{ fontSize: 22 }}>{p.icon}</span>
-                    <span style={{ fontSize: 14, fontWeight: 600 }}>{p.name}</span>
-                  </div>
-                </div>
-              );
-            })}
           </div>
         )}
 
         {tab === "goals" && (
           <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
               <div style={{ fontSize: 16, fontWeight: 700 }}>Metas</div>
               <button onClick={function() { setShowAddGoal(true); }} style={{ background: C.orange, border: "none", borderRadius: 8, padding: "6px 12px", color: "#000", fontWeight: 700, cursor: "pointer", fontSize: 12 }}>+ Meta</button>
             </div>
             {goals.map(function(g) {
               var spent = spendByCategory[g.category] || 0;
-              var pct = Math.min((spent / g.limit) * 100, 100);
-              var over = spent > g.limit; var warn = !over && pct > 80;
+              var pct = Math.min((spent / g.limit_value) * 100, 100);
+              var over = spent > g.limit_value; var warn = !over && pct > 80;
               var cc = CATEGORIES[g.category];
               var barColor = over ? C.red : warn ? C.orange : C.green;
               return (
@@ -751,56 +721,30 @@ export default function App() {
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: C.muted, marginBottom: 8 }}>
                     <span>Gasto: <strong style={{ color: barColor }}>{fmt(spent)}</strong></span>
-                    <span>Limite: <strong style={{ color: C.text }}>{fmt(g.limit)}</strong></span>
+                    <span>Limite: <strong style={{ color: C.text }}>{fmt(g.limit_value)}</strong></span>
                   </div>
                   <div style={{ background: C.bg, borderRadius: 6, height: 8, overflow: "hidden" }}>
                     <div style={{ width: pct + "%", height: "100%", background: barColor, borderRadius: 6 }} />
                   </div>
                   <div style={{ fontSize: 11, color: barColor, marginTop: 5 }}>
-                    {over ? "Excedeu em " + fmt(spent - g.limit) : "Restam " + fmt(g.limit - spent) + " (" + (100-pct).toFixed(0) + "%)"}
+                    {over ? "Excedeu em " + fmt(spent - g.limit_value) : "Restam " + fmt(g.limit_value - spent)}
                   </div>
                 </div>
               );
             })}
           </div>
         )}
+
         {tab === "settings" && (
           <div>
             <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 20 }}>Configuracoes</div>
-
-            {/* Backup */}
-            <div style={{ fontSize: 12, color: C.muted, textTransform: "uppercase", letterSpacing: 1, marginBottom: 10 }}>Dados</div>
-            <div style={{ background: C.surface, borderRadius: 14, overflow: "hidden", marginBottom: 20, border: "1px solid " + C.border }}>
-              <button onClick={exportData} style={{ width: "100%", padding: "16px 18px", background: "none", border: "none", borderBottom: "1px solid " + C.border, color: C.text, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", gap: 12, textAlign: "left" }}>
-                <span style={{ fontSize: 22 }}>📤</span>
-                <div>
-                  <div style={{ fontWeight: 600 }}>Exportar dados</div>
-                  <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>Baixar backup de todas as transacoes</div>
-                </div>
-              </button>
-              <label style={{ width: "100%", padding: "16px 18px", background: "none", color: C.text, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", gap: 12 }}>
-                <span style={{ fontSize: 22 }}>📥</span>
-                <div>
-                  <div style={{ fontWeight: 600 }}>Importar dados</div>
-                  <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>Restaurar a partir de um backup</div>
-                </div>
-                <input type="file" accept=".json" onChange={importData} style={{ display: "none" }} />
-              </label>
-            </div>
-
-            {/* Seguranca */}
             <div style={{ fontSize: 12, color: C.muted, textTransform: "uppercase", letterSpacing: 1, marginBottom: 10 }}>Seguranca</div>
             <div style={{ background: C.surface, borderRadius: 14, overflow: "hidden", marginBottom: 20, border: "1px solid " + C.border }}>
               <button onClick={function() { setShowChangePin(true); }} style={{ width: "100%", padding: "16px 18px", background: "none", border: "none", color: C.text, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", gap: 12, textAlign: "left" }}>
                 <span style={{ fontSize: 22 }}>🔐</span>
-                <div>
-                  <div style={{ fontWeight: 600 }}>Alterar PIN</div>
-                  <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>Mudar o codigo de acesso de 4 digitos</div>
-                </div>
+                <div><div style={{ fontWeight: 600 }}>Alterar PIN</div><div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>Mudar o codigo de acesso</div></div>
               </button>
             </div>
-
-            {/* Formas de pagamento */}
             <div style={{ fontSize: 12, color: C.muted, textTransform: "uppercase", letterSpacing: 1, marginBottom: 10 }}>Formas de pagamento</div>
             <div style={{ background: C.surface, borderRadius: 14, overflow: "hidden", border: "1px solid " + C.border }}>
               {payments.map(function(p, i) {
@@ -810,58 +754,34 @@ export default function App() {
                       <span style={{ fontSize: 20 }}>{p.icon}</span>
                       <span style={{ fontSize: 14, fontWeight: 600 }}>{p.name}</span>
                     </div>
-                    <button onClick={function() { setPayments(function(prev) { return prev.filter(function(x) { return x.id !== p.id; }); }); }} style={{ background: C.red + "20", border: "none", borderRadius: 6, width: 26, height: 26, cursor: "pointer", color: C.red, fontSize: 12 }}>x</button>
                   </div>
                 );
               })}
             </div>
-
-            <div style={{ marginTop: 30, fontSize: 11, color: C.muted, textAlign: "center" }}>Financas MD v2.0</div>
+            <div style={{ marginTop: 30, fontSize: 11, color: C.muted, textAlign: "center" }}>Financas MD v3.0 — Dados salvos na nuvem ☁️</div>
           </div>
         )}
       </div>
 
-      {/* Modal Alterar PIN */}
-      {showChangePin && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.8)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-          <div style={{ background: C.surface2, borderRadius: 20, padding: 24, width: "100%", maxWidth: 360 }}>
-            <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>Alterar PIN</div>
-            <input type="password" value={oldPin} onChange={function(e) { setOldPin(e.target.value); }} placeholder="PIN atual" maxLength={4} style={inp} />
-            <input type="password" value={newPin1} onChange={function(e) { setNewPin1(e.target.value); }} placeholder="Novo PIN (4 digitos)" maxLength={4} style={inp} />
-            <input type="password" value={newPin2} onChange={function(e) { setNewPin2(e.target.value); }} placeholder="Confirme o novo PIN" maxLength={4} style={Object.assign({}, inp, { marginBottom: 8 })} />
-            {pinErr && <div style={{ fontSize: 12, color: C.red, marginBottom: 12 }}>{pinErr}</div>}
-            <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
-              <button onClick={function() { setShowChangePin(false); setOldPin(""); setNewPin1(""); setNewPin2(""); setPinErr(""); }} style={{ flex: 1, padding: 12, borderRadius: 10, border: "1px solid " + C.border, background: "none", color: C.muted, cursor: "pointer", fontWeight: 600 }}>Cancelar</button>
-              <button onClick={savePinChange} style={{ flex: 1, padding: 12, borderRadius: 10, border: "none", background: C.orange, color: "#000", cursor: "pointer", fontWeight: 700 }}>Salvar</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Botao flutuante de voz */}
       <VoiceButton payments={payments} onResult={handleVoiceResult} />
 
-      {/* Modal confirmacao nova forma de pagamento */}
       {voiceConfirm && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.8)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
           <div style={{ background: C.surface2, borderRadius: 20, padding: 24, width: "100%", maxWidth: 360 }}>
             <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>Nova forma de pagamento</div>
-            <div style={{ fontSize: 14, color: C.muted, marginBottom: 20 }}>
-              Detectei uma nova forma de pagamento: <strong style={{ color: C.orange }}>{voiceConfirm.newPaymentIcon} {voiceConfirm.payment}</strong>. Deseja cadastrar e registrar a transacao?
-            </div>
+            <div style={{ fontSize: 14, color: C.muted, marginBottom: 20 }}>Detectei: <strong style={{ color: C.orange }}>{voiceConfirm.newPaymentIcon} {voiceConfirm.payment}</strong>. Deseja cadastrar?</div>
             <div style={{ background: C.surface, borderRadius: 12, padding: 14, marginBottom: 20, border: "1px solid " + C.border }}>
-              <div style={{ fontSize: 13, fontWeight: 600 }}>{voiceConfirm.desc}</div>
+              <div style={{ fontSize: 13, fontWeight: 600 }}>{voiceConfirm.descricao}</div>
               <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>{fmt(voiceConfirm.value || 0)} · {voiceConfirm.payment}</div>
             </div>
             <div style={{ display: "flex", gap: 10 }}>
               <button onClick={function() { setVoiceConfirm(null); }} style={{ flex: 1, padding: 12, borderRadius: 10, border: "1px solid " + C.border, background: "none", color: C.muted, cursor: "pointer", fontWeight: 600 }}>Cancelar</button>
-              <button onClick={confirmNewPayment} style={{ flex: 1, padding: 12, borderRadius: 10, border: "none", background: C.orange, color: "#000", cursor: "pointer", fontWeight: 700 }}>Cadastrar e Salvar</button>
+              <button onClick={confirmNewPayment} style={{ flex: 1, padding: 12, borderRadius: 10, border: "none", background: C.orange, color: "#000", cursor: "pointer", fontWeight: 700 }}>Cadastrar</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal Nova Transacao */}
       {showAddTx && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", zIndex: 100, display: "flex", alignItems: "flex-end" }} onClick={function() { setShowAddTx(false); }}>
           <div style={{ background: C.surface2, borderRadius: "20px 20px 0 0", padding: 24, width: "100%", maxWidth: 480, margin: "0 auto" }} onClick={function(e) { e.stopPropagation(); }}>
@@ -871,7 +791,7 @@ export default function App() {
                 return <button key={tp} onClick={function() { setNewTx(function(p) { return Object.assign({},p,{type:tp}); }); }} style={{ flex: 1, padding: 10, borderRadius: 10, border: "none", background: newTx.type===tp?(tp==="entrada"?C.green:C.red):C.border, color: newTx.type===tp?"#000":C.muted, fontWeight: 700, cursor: "pointer", fontSize: 13 }}>{tp==="entrada"?"+ Receita":"- Gasto"}</button>;
               })}
             </div>
-            <input value={newTx.desc} onChange={function(e) { setNewTx(function(p) { return Object.assign({},p,{desc:e.target.value}); }); }} placeholder="Descricao" style={inp} />
+            <input value={newTx.descricao} onChange={function(e) { setNewTx(function(p) { return Object.assign({},p,{descricao:e.target.value}); }); }} placeholder="Descricao" style={inp} />
             <input type="number" value={newTx.value} onChange={function(e) { setNewTx(function(p) { return Object.assign({},p,{value:e.target.value}); }); }} placeholder="Valor (R$)" style={inp} />
             <select value={newTx.category} onChange={function(e) { setNewTx(function(p) { return Object.assign({},p,{category:e.target.value}); }); }} style={Object.assign({},inp,{appearance:"none"})}>
               {Object.entries(CATEGORIES).map(function(en) { return <option key={en[0]} value={en[0]}>{en[1].icon} {en[1].label}</option>; })}
@@ -919,13 +839,28 @@ export default function App() {
             <select value={newGoal.category} onChange={function(e) { setNewGoal(function(p) { return Object.assign({},p,{category:e.target.value}); }); }} style={Object.assign({},inp,{appearance:"none"})}>
               {Object.entries(CATEGORIES).map(function(en) { return <option key={en[0]} value={en[0]}>{en[1].icon} {en[1].label}</option>; })}
             </select>
-            <input type="number" value={newGoal.limit} onChange={function(e) { setNewGoal(function(p) { return Object.assign({},p,{limit:e.target.value}); }); }} placeholder="Limite mensal (R$)" style={Object.assign({},inp,{marginBottom:16})} />
+            <input type="number" value={newGoal.limit_value} onChange={function(e) { setNewGoal(function(p) { return Object.assign({},p,{limit_value:e.target.value}); }); }} placeholder="Limite mensal (R$)" style={Object.assign({},inp,{marginBottom:16})} />
             <button onClick={addGoalFn} style={{ width: "100%", background: C.orange, border: "none", borderRadius: 12, padding: 14, color: "#000", fontWeight: 800, fontSize: 15, cursor: "pointer" }}>Salvar meta</button>
           </div>
         </div>
       )}
 
-      {/* Assistente textual */}
+      {showChangePin && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.8)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div style={{ background: C.surface2, borderRadius: 20, padding: 24, width: "100%", maxWidth: 360 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>Alterar PIN</div>
+            <input type="password" value={oldPin} onChange={function(e) { setOldPin(e.target.value); }} placeholder="PIN atual" maxLength={4} style={inp} />
+            <input type="password" value={newPin1} onChange={function(e) { setNewPin1(e.target.value); }} placeholder="Novo PIN (4 digitos)" maxLength={4} style={inp} />
+            <input type="password" value={newPin2} onChange={function(e) { setNewPin2(e.target.value); }} placeholder="Confirme o novo PIN" maxLength={4} style={Object.assign({},inp,{marginBottom:8})} />
+            {pinErr && <div style={{ fontSize: 12, color: C.red, marginBottom: 12 }}>{pinErr}</div>}
+            <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+              <button onClick={function() { setShowChangePin(false); setPinErr(""); }} style={{ flex: 1, padding: 12, borderRadius: 10, border: "1px solid " + C.border, background: "none", color: C.muted, cursor: "pointer", fontWeight: 600 }}>Cancelar</button>
+              <button onClick={savePinChange} style={{ flex: 1, padding: 12, borderRadius: 10, border: "none", background: C.orange, color: "#000", cursor: "pointer", fontWeight: 700 }}>Salvar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showAss && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", zIndex: 100, display: "flex", alignItems: "flex-end" }} onClick={function() { setShowAss(false); }}>
           <div style={{ background: "#0D1117", borderRadius: "20px 20px 0 0", width: "100%", maxWidth: 480, margin: "0 auto", height: "70vh", display: "flex", flexDirection: "column" }} onClick={function(e) { e.stopPropagation(); }}>
@@ -951,7 +886,7 @@ export default function App() {
                 style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, background: isListening ? C.red : C.surface }}>
                 {isListening ? "⏹" : "🎙️"}
               </button>
-              <input value={waInput} onChange={function(e) { setWaInput(e.target.value); }} onKeyDown={function(e) { if(e.key==="Enter") sendMsg(); }} placeholder={isListening ? "Ouvindo..." : "Fale ou escreva um gasto..."} style={{ flex: 1, background: C.bg, border: "1px solid " + (isListening ? C.red : C.border), borderRadius: 20, padding: "10px 16px", color: C.text, fontSize: 14, outline: "none" }} />
+              <input value={waInput} onChange={function(e) { setWaInput(e.target.value); }} onKeyDown={function(e) { if(e.key==="Enter") sendMsg(); }} placeholder={isListening ? "Ouvindo..." : "Fale ou escreva um gasto..."} style={{ flex: 1, background: C.bg, border: "1px solid " + (isListening ? C.red : C.border), borderRadius: 20, padding: "10px 16px", color: C.text, fontSize: 16, outline: "none" }} />
               <button onClick={sendMsg} disabled={waLoading} style={{ width: 40, height: 40, borderRadius: "50%", background: C.green, border: "none", cursor: "pointer", fontSize: 16, color: "#000", fontWeight: 700, flexShrink: 0 }}>{">"}</button>
             </div>
           </div>
