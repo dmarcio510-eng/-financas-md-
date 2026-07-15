@@ -185,13 +185,11 @@ function VoiceButton(props) {
     setProcessing(true); setFeedback("Processando...");
     try {
       var paymentNames = payments.map(function(p) { return p.name; }).join(", ");
+      var prompt = "Assistente financeiro. Usuario falou: \"" + text + "\". Formas de pagamento: " + paymentNames + ". O usuario pode mencionar MULTIPLAS transacoes numa fala. Extraia TODAS e responda SOMENTE JSON: {\"transactions\":[{\"type\":\"saida\",\"descricao\":\"desc\",\"value\":0.0,\"category\":\"alimentacao|transporte|moradia|saude|lazer|educacao|outros\",\"payment\":\"forma ou vazio\",\"isNewPayment\":false,\"newPaymentIcon\":\"emoji\",\"date\":\"YYYY-MM-DD\"}],\"reply\":\"resumo do que foi registrado\"}. Se nao financeiro: {\"transactions\":[],\"reply\":\"orientacao\"}. Se mencionar data especifica use ela, senao use hoje. Data hoje: " + getToday();
       var res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "claude-sonnet-4-6", max_tokens: 1000,
-          messages: [{ role: "user", content: "Assistente financeiro. Usuario falou: \"" + text + "\". Formas de pagamento: " + paymentNames + ". Responda SOMENTE JSON: {\"action\":\"transaction\",\"type\":\"saida\",\"descricao\":\"desc\",\"value\":0.0,\"category\":\"alimentacao|transporte|moradia|saude|lazer|educacao|outros\",\"payment\":\"forma\",\"isNewPayment\":false,\"newPaymentIcon\":\"emoji\",\"date\":\"YYYY-MM-DD\",\"reply\":\"msg\"}. Se receita: type entrada. Se nao financeiro: {\"action\":\"none\",\"reply\":\"msg\"}. Data: " + getToday() }]
-        })
+        body: JSON.stringify({ model: "claude-sonnet-4-6", max_tokens: 2000, messages: [{ role: "user", content: prompt }] })
       });
       var data = await res.json();
       var raw = (data.content && data.content[0]) ? data.content[0].text : "{}";
@@ -201,7 +199,7 @@ function VoiceButton(props) {
       setFeedback(parsed.reply || "Registrado!");
     } catch(e) { setFeedback("Erro. Tente novamente."); }
     setProcessing(false);
-    setTimeout(function() { setFeedback(""); setTranscript(""); }, 3000);
+    setTimeout(function() { setFeedback(""); setTranscript(""); }, 4000);
   }
 
   return (
@@ -255,6 +253,8 @@ export default function App() {
   var newBill = pNewBill[0]; var setNewBill = pNewBill[1];
   var pNewGoal = useState({ category: "alimentacao", limit_value: "" });
   var newGoal = pNewGoal[0]; var setNewGoal = pNewGoal[1];
+
+  var pSelDay = useState(null); var selectedDay = pSelDay[0]; var setSelectedDay = pSelDay[1];
 
   var pWaMsgs  = useState([{ from: "bot", text: "Ola! Use o microfone laranja ou escreva aqui.\n\nEx: Gastei R$ 100 no mercado no cartao Nubank" }]);
   var waMsgs = pWaMsgs[0]; var setWaMsgs = pWaMsgs[1];
@@ -395,13 +395,26 @@ export default function App() {
   }
 
   async function handleVoiceResult(parsed) {
-    if (!parsed || parsed.action === "none") return;
-    if (parsed.action === "transaction") {
-      if (parsed.isNewPayment && parsed.payment) {
-        setVoiceConfirm(parsed);
-      } else {
-        await commitTransaction(parsed);
+    if (!parsed) return;
+    // New multi-transaction format
+    if (parsed.transactions && Array.isArray(parsed.transactions)) {
+      var newPayment = null;
+      for (var i = 0; i < parsed.transactions.length; i++) {
+        var tx = parsed.transactions[i];
+        if (tx.isNewPayment && tx.payment && !newPayment) {
+          newPayment = tx;
+        } else {
+          await commitTransaction(tx);
+        }
       }
+      if (newPayment) setVoiceConfirm(newPayment);
+      return;
+    }
+    // Legacy single transaction format
+    if (parsed.action === "none") return;
+    if (parsed.action === "transaction") {
+      if (parsed.isNewPayment && parsed.payment) { setVoiceConfirm(parsed); }
+      else { await commitTransaction(parsed); }
     }
   }
 
@@ -444,7 +457,7 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model: "claude-sonnet-4-6", max_tokens: 1000,
-          messages: [{ role: "user", content: "Assistente financeiro. Usuario disse: \"" + text + "\". Formas de pagamento: " + paymentNames + ". Responda SOMENTE JSON: {\"action\":\"transaction\",\"type\":\"saida\",\"descricao\":\"desc\",\"value\":0.0,\"category\":\"alimentacao|transporte|moradia|saude|lazer|educacao|outros\",\"payment\":\"forma\",\"isNewPayment\":false,\"newPaymentIcon\":\"emoji\",\"date\":\"YYYY-MM-DD\",\"reply\":\"msg\"}. Se receita: type entrada. Se nao financeiro: {\"action\":\"none\",\"reply\":\"msg\"}. Data: " + getToday() }]
+          messages: [{ role: "user", content: "Assistente financeiro. Usuario disse: \"" + text + "\". Formas de pagamento: " + paymentNames + ". O usuario pode mencionar MULTIPLAS transacoes numa fala. Extraia TODAS e responda SOMENTE JSON: {\"transactions\":[{\"type\":\"saida\",\"descricao\":\"desc\",\"value\":0.0,\"category\":\"alimentacao|transporte|moradia|saude|lazer|educacao|outros\",\"payment\":\"forma ou vazio\",\"isNewPayment\":false,\"newPaymentIcon\":\"emoji\",\"date\":\"YYYY-MM-DD\"}],\"reply\":\"resumo do que foi registrado\"}. Se nao financeiro: {\"transactions\":[],\"reply\":\"orientacao\"}. Se mencionar data especifica use ela, senao use hoje. Data hoje: " + getToday() }]
         })
       });
       var data = await res.json();
@@ -452,7 +465,13 @@ export default function App() {
       var parsed = {};
       try { parsed = JSON.parse(raw.replace(/```json|```/g, "").trim()); } catch(e) {}
       setWaMsgs(function(prev) { return prev.concat([{ from: "bot", text: parsed.reply || "Nao entendi." }]); });
-      if (parsed.action === "transaction") {
+      if (parsed.transactions && Array.isArray(parsed.transactions)) {
+        for (var xi = 0; xi < parsed.transactions.length; xi++) {
+          var xt = parsed.transactions[xi];
+          if (xt.isNewPayment && xt.payment) { setVoiceConfirm(xt); }
+          else { await commitTransaction(xt); }
+        }
+      } else if (parsed.action === "transaction") {
         if (parsed.isNewPayment && parsed.payment) { setVoiceConfirm(parsed); }
         else { await commitTransaction(parsed); }
       }
@@ -563,7 +582,14 @@ export default function App() {
                     else if (intensity < 0.66) bg = "rgba(249,115,22," + (0.3 + intensity) + ")";
                     else                       bg = "rgba(239,68,68,"  + (0.5 + intensity*0.5) + ")";
                   }
-                  return <div key={day} style={{ aspectRatio: "1", borderRadius: 5, background: bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 9, color: intensity > 0.5 ? "#fff" : C.muted, border: "1px solid " + C.border }}>{day}</div>;
+                  var dayKey = monthKey + "-" + String(day).padStart(2, "0");
+                  var hasTx = transactions.some(function(t) { return t.date === dayKey; });
+                  return (
+                    <div key={day} onClick={function() { if (hasTx) setSelectedDay(dayKey); }}
+                      style={{ aspectRatio: "1", borderRadius: 5, background: bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 9, color: intensity > 0.5 ? "#fff" : C.muted, border: "1px solid " + C.border, cursor: hasTx ? "pointer" : "default" }}>
+                      {day}
+                    </div>
+                  );
                 })}
               </div>
             </div>
@@ -762,6 +788,51 @@ export default function App() {
           </div>
         )}
       </div>
+
+      {selectedDay && (function() {
+        var dayTxs = transactions.filter(function(t) { return t.date === selectedDay; });
+        var dayIn  = dayTxs.filter(function(t) { return t.type === "entrada"; }).reduce(function(s,t) { return s + Number(t.value); }, 0);
+        var dayOut = dayTxs.filter(function(t) { return t.type === "saida"; }).reduce(function(s,t) { return s + Number(t.value); }, 0);
+        var parts  = selectedDay.split("-");
+        var label  = parts[2] + "/" + parts[1] + "/" + parts[0];
+        return (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.8)", zIndex: 200, display: "flex", alignItems: "flex-end" }} onClick={function() { setSelectedDay(null); }}>
+            <div style={{ background: C.surface2, borderRadius: "20px 20px 0 0", padding: 24, width: "100%", maxWidth: 480, margin: "0 auto", maxHeight: "70vh", overflowY: "auto" }} onClick={function(e) { e.stopPropagation(); }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+                <div style={{ fontSize: 16, fontWeight: 700 }}>Dia {label}</div>
+                <button onClick={function() { setSelectedDay(null); }} style={{ background: "none", border: "none", color: C.muted, fontSize: 20, cursor: "pointer" }}>x</button>
+              </div>
+              <div style={{ display: "flex", gap: 12, marginBottom: 16 }}>
+                {dayIn > 0 && <div style={{ flex: 1, background: C.green + "15", borderRadius: 10, padding: "10px 14px", border: "1px solid " + C.green + "40" }}>
+                  <div style={{ fontSize: 10, color: C.green, marginBottom: 4 }}>ENTRADAS</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: C.green }}>{fmt(dayIn)}</div>
+                </div>}
+                {dayOut > 0 && <div style={{ flex: 1, background: C.red + "15", borderRadius: 10, padding: "10px 14px", border: "1px solid " + C.red + "40" }}>
+                  <div style={{ fontSize: 10, color: C.red, marginBottom: 4 }}>SAIDAS</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: C.red }}>{fmt(dayOut)}</div>
+                </div>}
+              </div>
+              {dayTxs.map(function(t) {
+                var pay = t.payment ? payments.find(function(p) { return p.name === t.payment; }) : null;
+                return (
+                  <div key={t.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 0", borderBottom: "1px solid " + C.border }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <div style={{ width: 36, height: 36, borderRadius: 10, background: (CATEGORIES[t.category] ? CATEGORIES[t.category].color : "#666") + "20", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>
+                        {CATEGORIES[t.category] ? CATEGORIES[t.category].icon : "📦"}
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>{t.descricao}</div>
+                        <div style={{ fontSize: 11, color: C.muted }}>{CATEGORIES[t.category] ? CATEGORIES[t.category].label : "Outros"}{pay ? " · " + pay.icon + " " + pay.name : ""}</div>
+                      </div>
+                    </div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: t.type === "entrada" ? C.green : C.red }}>{t.type === "entrada" ? "+" : "-"}{fmt(t.value)}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       <VoiceButton payments={payments} onResult={handleVoiceResult} />
 
